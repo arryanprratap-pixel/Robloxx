@@ -1,0 +1,385 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Roblox user profile, Robux economy state, unlocked avatar items, and 3D avatar configuration.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Roblox handle without leading @."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Public display name."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Account email address (owner-only PII)."
+        },
+        "robuxBalance": {
+          "type": "number",
+          "description": "Current Robux balance (>= 0)."
+        },
+        "isPremium": {
+          "type": "boolean",
+          "description": "Whether Roblox Premium 1000 is active."
+        },
+        "unlockedAvatarItems": {
+          "type": "array",
+          "description": "List of unlocked premium avatar accessory/animation keys (max 25)."
+        },
+        "redeemedPromoCodes": {
+          "type": "array",
+          "description": "List of redeemed simulated gift card promo codes (max 25)."
+        },
+        "avatarConfig": {
+          "type": "object",
+          "description": "3D dummy avatar configuration (rig, colors, scales, accessory, animation)."
+        },
+        "birthday": {
+          "type": "object",
+          "description": "Optional signup birthday fields (month, day, year)."
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["female", "male"],
+          "description": "Optional signup gender preference."
+        },
+        "recoveryType": {
+          "type": "string",
+          "enum": ["phone", "google"],
+          "description": "Chosen account recovery method."
+        },
+        "recoveryPhone": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Phone number set for account recovery."
+        },
+        "recoveryGoogleEmail": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Google email linked for account recovery."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "robuxBalance",
+        "isPremium",
+        "unlockedAvatarItems",
+        "redeemedPromoCodes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Experience": {
+      "title": "Experience",
+      "description": "Custom experience slot created by the user in the Create dashboard.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "creator": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "genre": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "thumbnailUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "externalUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "likes": {
+          "type": "number"
+        },
+        "dislikes": {
+          "type": "number"
+        },
+        "favorites": {
+          "type": "number"
+        },
+        "visits": {
+          "type": "number"
+        },
+        "activePlayers": {
+          "type": "number"
+        },
+        "isFavorited": {
+          "type": "boolean"
+        },
+        "userVote": {
+          "type": "string",
+          "enum": ["up", "down"]
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAtLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "description",
+        "creator",
+        "genre",
+        "category",
+        "isPublic",
+        "likes",
+        "dislikes",
+        "favorites",
+        "visits",
+        "activePlayers",
+        "isFavorited",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friend": {
+      "title": "Friend",
+      "description": "Custom friend slot added to the user's Friends list.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "username",
+        "displayName",
+        "avatarColor",
+        "createdAt"
+      ]
+    },
+    "RobuxTransaction": {
+      "title": "RobuxTransaction",
+      "description": "Immutable Robux purchase, promo redemption, Premium subscription, or avatar item spend receipt.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "txCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "packageTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "robuxAmount": {
+          "type": "number"
+        },
+        "price": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "paymentMethod": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": ["purchase", "promo", "premium", "spend"]
+        },
+        "sortTs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "txCode",
+        "date",
+        "packageTitle",
+        "robuxAmount",
+        "price",
+        "paymentMethod",
+        "type",
+        "sortTs",
+        "createdAt"
+      ]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Unique lowercase username reservation document containing no PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "username", "createdAt"]
+    },
+    "DisplayNameClaim": {
+      "title": "DisplayNameClaim",
+      "description": "Unique normalized display name reservation document containing no PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account document holding profile, Robux balance, Premium flag, unlocked items, promo codes, and avatar config."
+    },
+    "/usernames/{usernameKey}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Uniqueness registry enforcing unique usernames across all accounts."
+    },
+    "/displayNames/{nameKey}": {
+      "schema": { "$ref": "#/entities/DisplayNameClaim" },
+      "description": "Uniqueness registry enforcing unique display names across all accounts."
+    },
+    "/users/{uid}/experiences/{experienceId}": {
+      "schema": { "$ref": "#/entities/Experience" },
+      "description": "User-created experience slots scoped to the owning user."
+    },
+    "/users/{uid}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/Friend" },
+      "description": "User-added friend slots scoped to the owning user."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/RobuxTransaction" },
+      "description": "Robux transaction receipts owned by the authenticated user."
+    }
+  }
+}

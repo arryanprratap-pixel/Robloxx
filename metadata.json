@@ -1,0 +1,6 @@
+{
+  "name": "Roblox Platform UI Shell",
+  "description": "A pixel-accurate dark-theme replica of the Roblox desktop application interface with custom experience slots, creator dashboard, and 3D avatar editor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

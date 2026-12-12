@@ -1,0 +1,319 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 128));
+    }
+
+    function isValidAvatarConfig(cfg) {
+      return cfg is map &&
+        cfg.keys().hasAll([
+          'rig', 'skinColor', 'shirtColor', 'pantsColor',
+          'showFace', 'accessory', 'animation',
+          'heightScale', 'widthScale', 'headScale'
+        ]) &&
+        cfg.keys().hasOnly([
+          'rig', 'skinColor', 'shirtColor', 'pantsColor',
+          'showFace', 'accessory', 'animation',
+          'heightScale', 'widthScale', 'headScale'
+        ]) &&
+        cfg.rig in ['R6', 'R15'] &&
+        isValidString(cfg.skinColor, 1, 32) &&
+        isValidString(cfg.shirtColor, 1, 32) &&
+        isValidString(cfg.pantsColor, 1, 32) &&
+        cfg.showFace is bool &&
+        cfg.accessory in ['none', 'cap', 'shades', 'headphones', 'backpack'] &&
+        cfg.animation in ['idle', 'wave', 'run', 'walk', 'jump'] &&
+        cfg.heightScale is number && cfg.heightScale >= 0.5 && cfg.heightScale <= 2.0 &&
+        cfg.widthScale is number && cfg.widthScale >= 0.5 && cfg.widthScale <= 2.0 &&
+        cfg.headScale is number && cfg.headScale >= 0.5 && cfg.headScale <= 2.0;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'robuxBalance',
+          'isPremium', 'unlockedAvatarItems', 'redeemedPromoCodes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'email', 'robuxBalance',
+          'isPremium', 'unlockedAvatarItems', 'redeemedPromoCodes',
+          'avatarConfig', 'birthday', 'gender',
+          'recoveryType', 'recoveryPhone', 'recoveryGoogleEmail',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidString(data.username, 1, 64) &&
+        isValidString(data.displayName, 1, 64) &&
+        (!('email' in data) || data.email == null || isValidString(data.email, 0, 256)) &&
+        data.robuxBalance is number && data.robuxBalance >= 0 && data.robuxBalance <= 100000000 &&
+        data.isPremium is bool &&
+        isValidStringList(data.unlockedAvatarItems, 25) &&
+        isValidStringList(data.redeemedPromoCodes, 25) &&
+        (!('avatarConfig' in data) || isValidAvatarConfig(data.avatarConfig)) &&
+        (!('birthday' in data) || (
+          data.birthday is map &&
+          data.birthday.keys().hasOnly(['month', 'day', 'year']) &&
+          isValidString(data.birthday.month, 0, 32) &&
+          isValidString(data.birthday.day, 0, 8) &&
+          isValidString(data.birthday.year, 0, 8)
+        )) &&
+        (!('gender' in data) || data.gender == null || data.gender in ['female', 'male']) &&
+        (!('recoveryType' in data) || data.recoveryType == null || data.recoveryType in ['phone', 'google']) &&
+        (!('recoveryPhone' in data) || data.recoveryPhone == null || isValidString(data.recoveryPhone, 0, 32)) &&
+        (!('recoveryGoogleEmail' in data) || data.recoveryGoogleEmail == null || isValidString(data.recoveryGoogleEmail, 0, 256)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExperience(data, uid, expId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'description', 'creator',
+          'genre', 'category', 'isPublic', 'likes', 'dislikes',
+          'favorites', 'visits', 'activePlayers', 'isFavorited',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'description', 'creator',
+          'genre', 'category', 'thumbnailUrl', 'accentColor', 'externalUrl',
+          'isPublic', 'likes', 'dislikes', 'favorites', 'visits',
+          'activePlayers', 'isFavorited', 'userVote',
+          'createdAtLabel', 'updatedAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == expId &&
+        data.ownerId == uid &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.title, 1, 120) &&
+        isValidString(data.description, 0, 1000) &&
+        isValidString(data.creator, 1, 64) &&
+        isValidString(data.genre, 1, 32) &&
+        isValidString(data.category, 1, 32) &&
+        (!('thumbnailUrl' in data) || isValidString(data.thumbnailUrl, 0, 500)) &&
+        (!('accentColor' in data) || isValidString(data.accentColor, 0, 32)) &&
+        (!('externalUrl' in data) || isValidString(data.externalUrl, 0, 500)) &&
+        data.isPublic is bool &&
+        data.likes is number && data.likes >= 0 &&
+        data.dislikes is number && data.dislikes >= 0 &&
+        data.favorites is number && data.favorites >= 0 &&
+        data.visits is number && data.visits >= 0 &&
+        data.activePlayers is number && data.activePlayers >= 0 &&
+        data.isFavorited is bool &&
+        (!('userVote' in data) || data.userVote == null || data.userVote in ['up', 'down']) &&
+        (!('createdAtLabel' in data) || isValidString(data.createdAtLabel, 0, 32)) &&
+        (!('updatedAtLabel' in data) || isValidString(data.updatedAtLabel, 0, 32)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFriend(data, uid, friendId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'username', 'displayName', 'avatarColor', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'username', 'displayName', 'avatarColor', 'createdAt'
+        ]) &&
+        data.id == friendId &&
+        data.ownerId == uid &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.username, 1, 64) &&
+        isValidString(data.displayName, 1, 64) &&
+        isValidString(data.avatarColor, 1, 32) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'uid', 'txCode', 'date', 'packageTitle', 'robuxAmount',
+          'price', 'paymentMethod', 'type', 'sortTs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'txCode', 'date', 'packageTitle', 'robuxAmount',
+          'price', 'paymentMethod', 'type', 'sortTs', 'createdAt'
+        ]) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        isValidString(data.txCode, 1, 64) &&
+        isValidString(data.date, 1, 64) &&
+        isValidString(data.packageTitle, 1, 160) &&
+        data.robuxAmount is number && data.robuxAmount >= -1000000 && data.robuxAmount <= 1000000 &&
+        isValidString(data.price, 1, 32) &&
+        isValidString(data.paymentMethod, 1, 64) &&
+        data.type in ['purchase', 'promo', 'premium', 'spend'] &&
+        data.sortTs is number && data.sortTs > 0 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUsernameClaim(data) {
+      return data.keys().hasAll(['uid', 'username', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'username', 'createdAt']) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        isValidString(data.username, 1, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDisplayNameClaim(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'createdAt']) &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        isValidString(data.displayName, 1, 64) &&
+        data.createdAt is timestamp;
+    }
+
+    // Public uniqueness registry for usernames (zero PII)
+    match /usernames/{usernameKey} {
+      allow get: if isValidId(usernameKey);
+      allow list: if false;
+      allow create: if isValidId(usernameKey) &&
+        isSignedIn() &&
+        isValidUsernameClaim(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(usernameKey) &&
+        isSignedIn() &&
+        existing().uid == request.auth.uid;
+    }
+
+    // Public uniqueness registry for display names (zero PII)
+    match /displayNames/{nameKey} {
+      allow get: if isValidId(nameKey);
+      allow list: if false;
+      allow create: if isValidId(nameKey) &&
+        isSignedIn() &&
+        isValidDisplayNameClaim(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(nameKey) &&
+        isSignedIn() &&
+        existing().uid == request.auth.uid;
+    }
+
+    // Users collection (owner-only PII protection)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'displayName', 'recoveryType', 'recoveryPhone', 'recoveryGoogleEmail', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'displayName', 'birthday', 'gender', 'recoveryType', 'recoveryPhone', 'recoveryGoogleEmail', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'robuxBalance', 'isPremium', 'unlockedAvatarItems',
+            'redeemedPromoCodes', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'avatarConfig', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'displayName', 'robuxBalance', 'isPremium',
+            'unlockedAvatarItems', 'redeemedPromoCodes', 'avatarConfig',
+            'recoveryType', 'recoveryPhone', 'recoveryGoogleEmail', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      // Subcollection: Experiences owned by user
+      match /experiences/{experienceId} {
+        allow get: if isValidId(uid) && isValidId(experienceId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(uid) &&
+          isValidId(experienceId) &&
+          isOwner(uid) &&
+          isValidExperience(incoming(), uid, experienceId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if isValidId(uid) &&
+          isValidId(experienceId) &&
+          isOwner(uid) &&
+          isValidExperience(incoming(), uid, experienceId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['isFavorited', 'favorites', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'dislikes', 'userVote', 'updatedAt'])
+          );
+        allow delete: if isValidId(uid) && isValidId(experienceId) && isOwner(uid);
+      }
+
+      // Subcollection: Friends owned by user
+      match /friends/{friendId} {
+        allow get: if isValidId(uid) && isValidId(friendId) && isOwner(uid);
+        allow list: if isValidId(uid) && isOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(uid) &&
+          isValidId(friendId) &&
+          isOwner(uid) &&
+          isValidFriend(incoming(), uid, friendId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(uid));
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(friendId) && isOwner(uid);
+      }
+    }
+
+    // Transactions collection (immutable owner-scoped receipts)
+    match /transactions/{txId} {
+      allow get: if isValidId(txId) && isSignedIn() && resource.data.uid == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isValidId(txId) &&
+        isSignedIn() &&
+        isValidTransaction(incoming()) &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
