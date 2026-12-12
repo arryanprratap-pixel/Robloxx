@@ -20,7 +20,10 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  increment,
   limit,
+  onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -31,10 +34,13 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   AvatarConfig,
+  DirectMessageItem,
   DiscoverCategory,
   Experience,
   ExperienceGenre,
   FriendItem,
+  FriendRequestItem,
+  PublicUserProfile,
   RobuxTransaction,
 } from '../types/roblox';
 
@@ -169,7 +175,10 @@ function mapFirebaseUser(user: User): AuthSessionUser {
 function normalizeLoginIdentifier(identifier: string): string {
   const trimmed = identifier.trim();
   if (trimmed.includes('@')) return trimmed;
-  const cleanHandle = trimmed.replace(/^@/, '').toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  const cleanHandle = trimmed
+    .replace(/^@/, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '');
   return `${cleanHandle || 'creator'}@users.roblox.local`;
 }
 
@@ -233,6 +242,19 @@ export function toRegistryKey(raw: string): string {
     (ch) => `_${ch.codePointAt(0)?.toString(16)}_`
   );
   return (encoded || 'user').slice(0, 128);
+}
+
+export function getFriendshipPairId(uidA: string, uidB: string): string {
+  return [uidA, uidB].sort().join('_');
+}
+
+export function isPresenceOnline(
+  isOnlineFlag: boolean | undefined,
+  lastSeenMs: number | undefined
+): boolean {
+  if (!isOnlineFlag) return false;
+  if (!lastSeenMs) return true;
+  return Date.now() - lastSeenMs < 3 * 60 * 1000;
 }
 
 /** Verify that both username and displayName are not already claimed by another user */
@@ -299,7 +321,7 @@ interface PendingSignupOverride {
 let pendingSignupOverride: PendingSignupOverride | null = null;
 const ensureProfilePromises = new Map<string, Promise<void>>();
 
-/** Ensure the user's Firestore root profile document exists with valid schema */
+/** Ensure the user's Firestore root profile & public profile documents exist */
 async function ensureUserProfileDoc(
   user: User,
   overrides?: Partial<PendingSignupOverride>
@@ -313,6 +335,7 @@ async function ensureUserProfileDoc(
     const mergedOverrides = overrides || pendingSignupOverride || undefined;
     const path = `users/${user.uid}`;
     const userRef = doc(db, 'users', user.uid);
+    const pubRef = doc(db, 'publicProfiles', user.uid);
     let snap;
     try {
       snap = await getDoc(userRef);
@@ -399,6 +422,16 @@ async function ensureUserProfileDoc(
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+        batch.set(pubRef, {
+          uid: user.uid,
+          username: cleanUsername,
+          displayName: cleanDisplayName,
+          avatarColor: '#d4d4d8',
+          shirtColor: '#27272a',
+          isOnline: true,
+          lastSeenAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
         batch.set(doc(db, 'usernames', usernameKey), {
           uid: user.uid,
           username: cleanUsername,
@@ -437,21 +470,28 @@ async function ensureUserProfileDoc(
           ) {
             throw checkErr;
           }
-          // Fall through to structured error handler
         }
         handleFirestoreError(err, OperationType.CREATE, path);
       }
     } else {
-      // Backfill uniqueness claims for pre-existing user profiles if absent
       const existingData = snap.data();
-      const existingUsername = String(existingData.username || '')
-        .trim()
-        .replace(/^@/, '')
-        .slice(0, 64);
-      const existingDisplayName = String(existingData.displayName || '')
-        .trim()
-        .slice(0, 64);
+      const existingUsername =
+        String(existingData.username || '')
+          .trim()
+          .replace(/^@/, '')
+          .slice(0, 64) || 'Creator';
+      const existingDisplayName =
+        String(existingData.displayName || '').trim().slice(0, 64) ||
+        existingUsername;
+      const existingAvatarCfg = existingData.avatarConfig as
+        | AvatarConfig
+        | undefined;
+      const avatarColor =
+        existingAvatarCfg?.skinColor?.slice(0, 32) || '#d4d4d8';
+      const shirtColor =
+        existingAvatarCfg?.shirtColor?.slice(0, 32) || '#27272a';
 
+      // Backfill uniqueness claims & public profile
       if (existingUsername) {
         const uRef = doc(db, 'usernames', toRegistryKey(existingUsername));
         try {
@@ -468,7 +508,11 @@ async function ensureUserProfileDoc(
         }
       }
       if (existingDisplayName) {
-        const dRef = doc(db, 'displayNames', toRegistryKey(existingDisplayName));
+        const dRef = doc(
+          db,
+          'displayNames',
+          toRegistryKey(existingDisplayName)
+        );
         try {
           const dSnap = await getDoc(dRef);
           if (!dSnap.exists()) {
@@ -482,6 +526,34 @@ async function ensureUserProfileDoc(
           // Non-fatal backfill
         }
       }
+
+      try {
+        const pubSnap = await getDoc(pubRef);
+        if (!pubSnap.exists()) {
+          await setDoc(pubRef, {
+            uid: user.uid,
+            username: existingUsername,
+            displayName: existingDisplayName,
+            avatarColor,
+            shirtColor,
+            isOnline: true,
+            lastSeenAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await updateDoc(pubRef, {
+            username: existingUsername,
+            displayName: existingDisplayName,
+            avatarColor,
+            shirtColor,
+            isOnline: true,
+            lastSeenAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch {
+        // Non-fatal public profile sync
+      }
     }
   })();
 
@@ -492,6 +564,49 @@ async function ensureUserProfileDoc(
     if (ensureProfilePromises.get(user.uid) === run) {
       ensureProfilePromises.delete(user.uid);
     }
+  }
+}
+
+/** Update user's live online/offline presence on publicProfiles/{uid} */
+export async function syncPublicProfilePresence(
+  uid: string,
+  info: {
+    username: string;
+    displayName: string;
+    avatarColor: string;
+    shirtColor: string;
+    isOnline: boolean;
+  }
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return;
+  const pubRef = doc(db, 'publicProfiles', uid);
+  try {
+    const snap = await getDoc(pubRef);
+    const payload = {
+      uid,
+      username: info.username.trim().replace(/^@/, '').slice(0, 64) || 'Creator',
+      displayName: info.displayName.trim().slice(0, 64) || 'Creator',
+      avatarColor: info.avatarColor.slice(0, 32) || '#d4d4d8',
+      shirtColor: info.shirtColor.slice(0, 32) || '#27272a',
+      isOnline: Boolean(info.isOnline),
+      lastSeenAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (!snap.exists()) {
+      await setDoc(pubRef, payload);
+    } else {
+      await updateDoc(pubRef, {
+        username: payload.username,
+        displayName: payload.displayName,
+        avatarColor: payload.avatarColor,
+        shirtColor: payload.shirtColor,
+        isOnline: payload.isOnline,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Presence update failure is non-fatal
   }
 }
 
@@ -525,7 +640,6 @@ export async function signUpWithDetails(
   const cleanPhone = payload.recoveryPhone?.trim().slice(0, 32) || '';
   const cleanGoogleEmail = payload.recoveryEmail?.trim().slice(0, 256) || '';
 
-  // Reject duplicate username or name before creating Firebase Auth account
   await ensureUniqueNamesAvailable(cleanUsername, cleanName);
 
   const accountEmail = normalizeLoginIdentifier(cleanUsername);
@@ -567,7 +681,7 @@ export async function signUpWithDetails(
   } catch (err) {
     if (createdUser) {
       await createdUser.delete().catch(() => {
-        // Ignore cleanup errors if auth state changed
+        // Ignore cleanup errors
       });
     }
     throw err;
@@ -627,12 +741,61 @@ export async function resetPassword(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email.trim());
 }
 
-/** Log out current user */
+/** Mark offline and log out current user */
 export async function logoutUser(): Promise<void> {
+  const currentUser = auth.currentUser;
+  if (currentUser) {
+    try {
+      await updateDoc(doc(db, 'publicProfiles', currentUser.uid), {
+        isOnline: false,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal offline mark
+    }
+  }
   await signOut(auth);
 }
 
-/** Load user profile, economy, avatar config, experiences, friends, and transactions from Firestore */
+function mapRawExperience(
+  id: string,
+  raw: Record<string, unknown>,
+  fallbackCreator = 'Creator'
+): Experience & { _sortMs: number } {
+  const createdAtRaw = raw.createdAt as { toMillis?: () => number } | undefined;
+  return {
+    id,
+    ownerId: typeof raw.ownerId === 'string' ? raw.ownerId : undefined,
+    title: String(raw.title || 'Untitled Experience'),
+    description: String(raw.description || ''),
+    creator: String(raw.creator || fallbackCreator),
+    genre: (raw.genre as ExperienceGenre) || 'Obby',
+    category: (raw.category as DiscoverCategory) || 'Up-and-Coming',
+    maxPlayers: Number(raw.maxPlayers || 20),
+    thumbnailUrl: String(raw.thumbnailUrl || ''),
+    accentColor: String(raw.accentColor || '#00b06f'),
+    externalUrl: String(raw.externalUrl || ''),
+    sceneData: typeof raw.sceneData === 'string' ? raw.sceneData : undefined,
+    isPublic: Boolean(raw.isPublic ?? true),
+    likes: Number(raw.likes || 0),
+    dislikes: Number(raw.dislikes || 0),
+    favorites: Number(raw.favorites || 0),
+    visits: Number(raw.visits || 0),
+    activePlayers: Number(raw.activePlayers || 0),
+    isFavorited: Boolean(raw.isFavorited),
+    userVote:
+      raw.userVote === 'up' || raw.userVote === 'down' ? raw.userVote : null,
+    createdAt: String(raw.createdAtLabel || ''),
+    updatedAt: String(raw.updatedAtLabel || ''),
+    _sortMs:
+      createdAtRaw && typeof createdAtRaw.toMillis === 'function'
+        ? createdAtRaw.toMillis()
+        : 0,
+  };
+}
+
+/** Load user profile, economy, avatar config, legacy experiences/friends, and receipts from Firestore */
 export async function loadRemoteUserWorkspace(
   uid: string
 ): Promise<UserWorkspaceState | null> {
@@ -640,22 +803,25 @@ export async function loadRemoteUserWorkspace(
   if (!currentUser || currentUser.uid !== uid) return null;
 
   await ensureUserProfileDoc(currentUser);
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
 
   const userPath = `users/${uid}`;
   let userSnap;
   try {
     userSnap = await getDoc(doc(db, 'users', uid));
   } catch (err) {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
     handleFirestoreError(err, OperationType.GET, userPath);
   }
 
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
   const data = userSnap.exists() ? userSnap.data() : {};
 
-  // Load user's experiences
-  const expPath = `users/${uid}/experiences`;
-  let expSnap;
+  // Load legacy experiences owned by user + global experiences
+  const legacyExpPath = `users/${uid}/experiences`;
+  let legacyExpSnap;
   try {
-    expSnap = await getDocs(
+    legacyExpSnap = await getDocs(
       query(
         collection(db, 'users', uid, 'experiences'),
         where('ownerId', '==', uid),
@@ -663,45 +829,18 @@ export async function loadRemoteUserWorkspace(
       )
     );
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, expPath);
+    if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
+    handleFirestoreError(err, OperationType.LIST, legacyExpPath);
   }
 
-  const experiences: Experience[] = expSnap.docs
-    .map((d) => {
-      const raw = d.data();
-      return {
-        id: d.id,
-        title: String(raw.title || 'Untitled Experience'),
-        description: String(raw.description || ''),
-        creator: String(raw.creator || data.username || 'Creator'),
-        genre: (raw.genre as ExperienceGenre) || 'Building',
-        category: (raw.category as DiscoverCategory) || 'Up-and-Coming',
-        thumbnailUrl: String(raw.thumbnailUrl || ''),
-        accentColor: String(raw.accentColor || '#00b06f'),
-        externalUrl: String(raw.externalUrl || ''),
-        isPublic: Boolean(raw.isPublic ?? true),
-        likes: Number(raw.likes || 0),
-        dislikes: Number(raw.dislikes || 0),
-        favorites: Number(raw.favorites || 0),
-        visits: Number(raw.visits || 0),
-        activePlayers: Number(raw.activePlayers || 0),
-        isFavorited: Boolean(raw.isFavorited),
-        userVote:
-          raw.userVote === 'up' || raw.userVote === 'down'
-            ? raw.userVote
-            : null,
-        createdAt: String(raw.createdAtLabel || ''),
-        updatedAt: String(raw.updatedAtLabel || ''),
-        _sortMs:
-          raw.createdAt && typeof raw.createdAt.toMillis === 'function'
-            ? raw.createdAt.toMillis()
-            : 0,
-      };
-    })
+  const experiences: Experience[] = legacyExpSnap.docs
+    .map((d) => mapRawExperience(d.id, d.data(), String(data.username || 'Creator')))
     .sort((a, b) => b._sortMs - a._sortMs)
     .map(({ _sortMs: _, ...rest }) => rest);
 
-  // Load user's friends
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
+
+  // Load legacy user-added friend slots (if any exist)
   const friendPath = `users/${uid}/friends`;
   let friendSnap;
   try {
@@ -713,6 +852,7 @@ export async function loadRemoteUserWorkspace(
       )
     );
   } catch (err) {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
     handleFirestoreError(err, OperationType.LIST, friendPath);
   }
 
@@ -726,18 +866,17 @@ export async function loadRemoteUserWorkspace(
     };
   });
 
+  if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
+
   // Load user's Robux transactions
   const txPath = 'transactions';
   let txSnap;
   try {
     txSnap = await getDocs(
-      query(
-        collection(db, 'transactions'),
-        where('uid', '==', uid),
-        limit(50)
-      )
+      query(collection(db, 'transactions'), where('uid', '==', uid), limit(50))
     );
   } catch (err) {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) return null;
     handleFirestoreError(err, OperationType.LIST, txPath);
   }
 
@@ -761,14 +900,14 @@ export async function loadRemoteUserWorkspace(
 
   return {
     username: String(
-      data.username || deriveDisplayName(currentUser.displayName, currentUser.email)
+      data.username ||
+        deriveDisplayName(currentUser.displayName, currentUser.email)
     ),
     displayName: String(
       data.displayName ||
         deriveDisplayName(currentUser.displayName, currentUser.email)
     ),
-    robuxBalance:
-      typeof data.robuxBalance === 'number' ? data.robuxBalance : 0,
+    robuxBalance: typeof data.robuxBalance === 'number' ? data.robuxBalance : 0,
     isPremium: Boolean(data.isPremium),
     unlockedAvatarItems: Array.isArray(data.unlockedAvatarItems)
       ? (data.unlockedAvatarItems as string[])
@@ -793,6 +932,67 @@ export async function loadRemoteUserWorkspace(
     experiences,
     friends,
     transactions,
+  };
+}
+
+/** Subscribe to real-time global published experiences + user's private experiences */
+export function subscribeGlobalExperiences(
+  uid: string,
+  onChange: (experiences: Experience[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const publicMap = new Map<string, Experience & { _sortMs: number }>();
+  const ownedMap = new Map<string, Experience & { _sortMs: number }>();
+
+  const emit = () => {
+    const merged = new Map<string, Experience & { _sortMs: number }>();
+    publicMap.forEach((v, k) => merged.set(k, v));
+    ownedMap.forEach((v, k) => merged.set(k, v));
+    const list = Array.from(merged.values())
+      .sort((a, b) => b._sortMs - a._sortMs)
+      .map(({ _sortMs: _, ...rest }) => rest);
+    onChange(list);
+  };
+
+  const unsubPublic = onSnapshot(
+    query(
+      collection(db, 'experiences'),
+      where('isPublic', '==', true),
+      limit(50)
+    ),
+    (snap) => {
+      publicMap.clear();
+      snap.docs.forEach((d) => {
+        publicMap.set(d.id, mapRawExperience(d.id, d.data()));
+      });
+      emit();
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+
+  const unsubOwned = onSnapshot(
+    query(
+      collection(db, 'experiences'),
+      where('ownerId', '==', uid),
+      limit(50)
+    ),
+    (snap) => {
+      ownedMap.clear();
+      snap.docs.forEach((d) => {
+        ownedMap.set(d.id, mapRawExperience(d.id, d.data()));
+      });
+      emit();
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+
+  return () => {
+    unsubPublic();
+    unsubOwned();
   };
 }
 
@@ -846,7 +1046,7 @@ export async function syncRemoteUserProfile(
   }
   if (patch.unlockedAvatarItems !== undefined) {
     payload.unlockedAvatarItems = patch.unlockedAvatarItems
-      .slice(0, 25)
+      .slice(0, 100)
       .map((item) => item.slice(0, 128));
   }
   if (patch.redeemedPromoCodes !== undefined) {
@@ -1018,15 +1218,15 @@ export async function updateAccountWithUniqueNames(
   };
 }
 
-/** Save a newly created experience to users/{uid}/experiences/{expId} */
+/** Save a newly created experience to top-level /experiences/{expId} */
 export async function saveRemoteExperience(
   uid: string,
   exp: Experience
 ): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== uid) return;
-  const path = `users/${uid}/experiences/${exp.id}`;
+  const path = `experiences/${exp.id}`;
   try {
-    await setDoc(doc(db, 'users', uid, 'experiences', exp.id), {
+    await setDoc(doc(db, 'experiences', exp.id), {
       id: exp.id,
       ownerId: uid,
       title: exp.title.slice(0, 120),
@@ -1034,9 +1234,11 @@ export async function saveRemoteExperience(
       creator: exp.creator.slice(0, 64),
       genre: exp.genre.slice(0, 32),
       category: exp.category.slice(0, 32),
-      thumbnailUrl: exp.thumbnailUrl.slice(0, 500),
+      maxPlayers: Math.max(1, Math.min(100, Math.round(exp.maxPlayers || 20))),
+      thumbnailUrl: exp.thumbnailUrl.slice(0, 80000),
       accentColor: exp.accentColor.slice(0, 32),
       externalUrl: exp.externalUrl.slice(0, 500),
+      sceneData: (exp.sceneData || '').slice(0, 200000),
       isPublic: Boolean(exp.isPublic),
       likes: exp.likes,
       dislikes: exp.dislikes,
@@ -1044,7 +1246,7 @@ export async function saveRemoteExperience(
       visits: exp.visits,
       activePlayers: exp.activePlayers,
       isFavorited: Boolean(exp.isFavorited),
-      userVote: exp.userVote,
+      userVote: null,
       createdAtLabel: exp.createdAt.slice(0, 32),
       updatedAtLabel: exp.updatedAt.slice(0, 32),
       createdAt: serverTimestamp(),
@@ -1055,24 +1257,188 @@ export async function saveRemoteExperience(
   }
 }
 
-/** Update experience visibility, favorite, or vote in Firestore */
+/** Update experience visibility, favorite, or Studio edits in Firestore */
 export async function updateRemoteExperience(
   uid: string,
   expId: string,
   patch:
     | { isPublic: boolean }
     | { isFavorited: boolean; favorites: number }
-    | { likes: number; dislikes: number; userVote: 'up' | 'down' | null }
+    | {
+        title: string;
+        description: string;
+        genre: ExperienceGenre;
+        category: DiscoverCategory;
+        maxPlayers: number;
+        thumbnailUrl: string;
+        accentColor: string;
+        externalUrl: string;
+        sceneData: string;
+        isPublic: boolean;
+        updatedAtLabel: string;
+      }
 ): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== uid) return;
-  const path = `users/${uid}/experiences/${expId}`;
+  const globalRef = doc(db, 'experiences', expId);
+  const sanitizedPatch =
+    'title' in patch
+      ? {
+          title: patch.title.slice(0, 120),
+          description: patch.description.slice(0, 1000),
+          genre: patch.genre.slice(0, 32),
+          category: patch.category.slice(0, 32),
+          maxPlayers: Math.max(1, Math.min(100, Math.round(patch.maxPlayers || 20))),
+          thumbnailUrl: patch.thumbnailUrl.slice(0, 80000),
+          accentColor: patch.accentColor.slice(0, 32),
+          externalUrl: patch.externalUrl.slice(0, 500),
+          sceneData: patch.sceneData.slice(0, 200000),
+          isPublic: Boolean(patch.isPublic),
+          updatedAtLabel: patch.updatedAtLabel.slice(0, 32),
+        }
+      : patch;
   try {
+    const snap = await getDoc(globalRef);
+    if (snap.exists()) {
+      await updateDoc(globalRef, {
+        ...sanitizedPatch,
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
     await updateDoc(doc(db, 'users', uid, 'experiences', expId), {
-      ...patch,
+      ...sanitizedPatch,
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
+    handleFirestoreError(err, OperationType.UPDATE, `experiences/${expId}`);
+  }
+}
+
+/** Cast or toggle Like/Dislike vote for an experience */
+export async function voteOnExperience(
+  uid: string,
+  exp: Experience,
+  vote: 'up' | 'down',
+  prevVote: 'up' | 'down' | null
+): Promise<{ likes: number; dislikes: number; userVote: 'up' | 'down' | null }> {
+  let likes = exp.likes;
+  let dislikes = exp.dislikes;
+  let nextVote: 'up' | 'down' | null = vote;
+
+  if (prevVote === vote) {
+    nextVote = null;
+    if (vote === 'up') likes = Math.max(0, likes - 1);
+    else dislikes = Math.max(0, dislikes - 1);
+  } else {
+    if (prevVote === 'up') likes = Math.max(0, likes - 1);
+    if (prevVote === 'down') dislikes = Math.max(0, dislikes - 1);
+    if (vote === 'up') likes += 1;
+    else dislikes += 1;
+  }
+
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return { likes, dislikes, userVote: nextVote };
+  }
+
+  const globalRef = doc(db, 'experiences', exp.id);
+  const voteRef = doc(db, 'experiences', exp.id, 'votes', uid);
+  try {
+    const snap = await getDoc(globalRef);
+    if (snap.exists()) {
+      const batch = writeBatch(db);
+      const curLikes = Number(snap.data()?.likes || 0);
+      const curDislikes = Number(snap.data()?.dislikes || 0);
+
+      let deltaLikes = 0;
+      let deltaDislikes = 0;
+      if (prevVote === vote) {
+        if (vote === 'up') deltaLikes = -1;
+        else deltaDislikes = -1;
+      } else {
+        if (prevVote === 'up') deltaLikes -= 1;
+        if (prevVote === 'down') deltaDislikes -= 1;
+        if (vote === 'up') deltaLikes += 1;
+        else deltaDislikes += 1;
+      }
+
+      const finalLikes = Math.max(0, curLikes + deltaLikes);
+      const finalDislikes = Math.max(0, curDislikes + deltaDislikes);
+
+      batch.update(globalRef, {
+        likes: finalLikes,
+        dislikes: finalDislikes,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (nextVote === null) {
+        batch.delete(voteRef);
+      } else {
+        batch.set(voteRef, {
+          uid,
+          vote: nextVote,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      return { likes: finalLikes, dislikes: finalDislikes, userVote: nextVote };
+    }
+
+    // Legacy user subcollection fallback
+    if (exp.ownerId === uid || !exp.ownerId) {
+      await updateDoc(doc(db, 'users', uid, 'experiences', exp.id), {
+        likes,
+        dislikes,
+        userVote: nextVote,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `experiences/${exp.id}`);
+  }
+
+  return { likes, dislikes, userVote: nextVote };
+}
+
+/** Load the signed-in user's saved vote for a given experience */
+export async function loadUserVoteForExperience(
+  uid: string,
+  expId: string
+): Promise<'up' | 'down' | null> {
+  try {
+    const snap = await getDoc(doc(db, 'experiences', expId, 'votes', uid));
+    if (!snap.exists()) return null;
+    const v = snap.data()?.vote;
+    return v === 'up' || v === 'down' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Increment/decrement activePlayers & visits when launching or exiting the 3D play viewport */
+export async function trackExperienceSession(
+  expId: string,
+  action: 'join' | 'leave'
+): Promise<void> {
+  if (!auth.currentUser) return;
+  const globalRef = doc(db, 'experiences', expId);
+  try {
+    const snap = await getDoc(globalRef);
+    if (!snap.exists()) return;
+    const currentPlayers = Number(snap.data()?.activePlayers || 0);
+    if (action === 'join') {
+      await updateDoc(globalRef, {
+        activePlayers: increment(1),
+        visits: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (currentPlayers > 0) {
+      await updateDoc(globalRef, {
+        activePlayers: Math.max(0, currentPlayers - 1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Non-fatal session counter failure
   }
 }
 
@@ -1082,15 +1448,476 @@ export async function deleteRemoteExperience(
   expId: string
 ): Promise<void> {
   if (!auth.currentUser || auth.currentUser.uid !== uid) return;
-  const path = `users/${uid}/experiences/${expId}`;
   try {
+    const globalRef = doc(db, 'experiences', expId);
+    const snap = await getDoc(globalRef);
+    if (snap.exists() && snap.data()?.ownerId === uid) {
+      await deleteDoc(globalRef);
+      return;
+    }
     await deleteDoc(doc(db, 'users', uid, 'experiences', expId));
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, path);
+    handleFirestoreError(err, OperationType.DELETE, `experiences/${expId}`);
   }
 }
 
-/** Save friend slot to users/{uid}/friends/{friendId} */
+/** Case-insensitive search for a registered Robloxx player by username (or display name) */
+export async function searchRegisteredUser(
+  rawQuery: string
+): Promise<PublicUserProfile | null> {
+  const clean = rawQuery.trim().replace(/^@/, '');
+  if (!clean) return null;
+
+  const key = toRegistryKey(clean);
+  let targetUid: string | null = null;
+
+  try {
+    const uSnap = await getDoc(doc(db, 'usernames', key));
+    if (uSnap.exists()) {
+      targetUid = String(uSnap.data()?.uid || '');
+    } else {
+      const dSnap = await getDoc(doc(db, 'displayNames', key));
+      if (dSnap.exists()) {
+        targetUid = String(dSnap.data()?.uid || '');
+      }
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `usernames/${key}`);
+  }
+
+  if (!targetUid) return null;
+
+  try {
+    const pubSnap = await getDoc(doc(db, 'publicProfiles', targetUid));
+    if (!pubSnap.exists()) return null;
+    const raw = pubSnap.data();
+    const lastSeenRaw = raw.lastSeenAt as { toMillis?: () => number } | undefined;
+    const lastSeenMs =
+      lastSeenRaw && typeof lastSeenRaw.toMillis === 'function'
+        ? lastSeenRaw.toMillis()
+        : 0;
+    return {
+      uid: String(raw.uid || targetUid),
+      username: String(raw.username || clean),
+      displayName: String(raw.displayName || raw.username || clean),
+      avatarColor: String(raw.avatarColor || '#d4d4d8'),
+      shirtColor: String(raw.shirtColor || '#27272a'),
+      isOnline: Boolean(raw.isOnline),
+      lastSeenMs,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `publicProfiles/${targetUid}`);
+  }
+}
+
+/** Send a real-time friend request from current user to a registered target user */
+export async function sendFriendRequest(
+  fromProfile: {
+    uid: string;
+    username: string;
+    displayName: string;
+    avatarColor: string;
+  },
+  toProfile: PublicUserProfile
+): Promise<'sent' | 'auto-accepted' | 'already-friends' | 'already-pending'> {
+  if (!auth.currentUser || auth.currentUser.uid !== fromProfile.uid) {
+    throw new Error('You must be signed in to send friend requests.');
+  }
+  if (fromProfile.uid === toProfile.uid) {
+    throw new Error('You cannot send a friend request to yourself.');
+  }
+
+  const pairId = getFriendshipPairId(fromProfile.uid, toProfile.uid);
+  const friendSnap = await getDoc(doc(db, 'friendships', pairId));
+  if (friendSnap.exists()) {
+    return 'already-friends';
+  }
+
+  // Check if the target user already sent us a pending request -> auto-accept!
+  const reverseReqId = `${toProfile.uid}_${fromProfile.uid}`;
+  const reverseRef = doc(db, 'friendRequests', reverseReqId);
+  const reverseSnap = await getDoc(reverseRef);
+  if (reverseSnap.exists() && reverseSnap.data()?.status === 'pending') {
+    const raw = reverseSnap.data();
+    await respondToFriendRequest(
+      {
+        id: reverseReqId,
+        fromUid: String(raw.fromUid),
+        fromUsername: String(raw.fromUsername),
+        fromDisplayName: String(raw.fromDisplayName),
+        fromAvatarColor: String(raw.fromAvatarColor),
+        toUid: String(raw.toUid),
+        toUsername: String(raw.toUsername),
+        toDisplayName: String(raw.toDisplayName),
+        toAvatarColor: String(raw.toAvatarColor),
+        status: 'pending',
+        createdAtMs: 0,
+      },
+      'accepted'
+    );
+    return 'auto-accepted';
+  }
+
+  const reqId = `${fromProfile.uid}_${toProfile.uid}`;
+  const reqRef = doc(db, 'friendRequests', reqId);
+  const existingSnap = await getDoc(reqRef);
+  if (existingSnap.exists()) {
+    const existingStatus = existingSnap.data()?.status;
+    if (existingStatus === 'pending') {
+      return 'already-pending';
+    }
+    // Clear old declined/accepted record before re-sending
+    await deleteDoc(reqRef);
+  }
+
+  try {
+    await setDoc(reqRef, {
+      id: reqId,
+      fromUid: fromProfile.uid,
+      fromUsername: fromProfile.username.slice(0, 64),
+      fromDisplayName: fromProfile.displayName.slice(0, 64),
+      fromAvatarColor: fromProfile.avatarColor.slice(0, 32),
+      toUid: toProfile.uid,
+      toUsername: toProfile.username.slice(0, 64),
+      toDisplayName: toProfile.displayName.slice(0, 64),
+      toAvatarColor: toProfile.avatarColor.slice(0, 32),
+      status: 'pending',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return 'sent';
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `friendRequests/${reqId}`);
+  }
+}
+
+/** Accept or decline an incoming friend request atomically */
+export async function respondToFriendRequest(
+  req: FriendRequestItem,
+  action: 'accepted' | 'declined'
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== req.toUid) {
+    throw new Error('Only the recipient can respond to this friend request.');
+  }
+
+  const reqRef = doc(db, 'friendRequests', req.id);
+  if (action === 'declined') {
+    try {
+      await updateDoc(reqRef, {
+        status: 'declined',
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(
+        err,
+        OperationType.UPDATE,
+        `friendRequests/${req.id}`
+      );
+    }
+    return;
+  }
+
+  const pairId = getFriendshipPairId(req.fromUid, req.toUid);
+  const userAIsFrom = req.fromUid < req.toUid;
+  const userA = userAIsFrom ? req.fromUid : req.toUid;
+  const userB = userAIsFrom ? req.toUid : req.fromUid;
+
+  const batch = writeBatch(db);
+  batch.update(reqRef, {
+    status: 'accepted',
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(db, 'friendships', pairId), {
+    id: pairId,
+    participants: [userA, userB],
+    userA,
+    userB,
+    userAUsername: (userAIsFrom ? req.fromUsername : req.toUsername).slice(0, 64),
+    userADisplayName: (
+      userAIsFrom ? req.fromDisplayName : req.toDisplayName
+    ).slice(0, 64),
+    userAAvatarColor: (
+      userAIsFrom ? req.fromAvatarColor : req.toAvatarColor
+    ).slice(0, 32),
+    userBUsername: (userAIsFrom ? req.toUsername : req.fromUsername).slice(0, 64),
+    userBDisplayName: (
+      userAIsFrom ? req.toDisplayName : req.fromDisplayName
+    ).slice(0, 64),
+    userBAvatarColor: (
+      userAIsFrom ? req.toAvatarColor : req.fromAvatarColor
+    ).slice(0, 32),
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `friendships/${pairId}`);
+  }
+}
+
+export async function deleteFriendRequest(requestId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'friendRequests', requestId));
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.DELETE,
+      `friendRequests/${requestId}`
+    );
+  }
+}
+
+export async function removeFriendship(pairId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'friendships', pairId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `friendships/${pairId}`);
+  }
+}
+
+/** Subscribe to incoming pending friend requests for uid */
+export function subscribeIncomingFriendRequests(
+  uid: string,
+  onChange: (requests: FriendRequestItem[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return onSnapshot(
+    query(
+      collection(db, 'friendRequests'),
+      where('toUid', '==', uid),
+      limit(50)
+    ),
+    (snap) => {
+      const items: FriendRequestItem[] = snap.docs
+        .map((d) => {
+          const raw = d.data();
+          const ts = raw.createdAt as { toMillis?: () => number } | undefined;
+          return {
+            id: d.id,
+            fromUid: String(raw.fromUid || ''),
+            fromUsername: String(raw.fromUsername || ''),
+            fromDisplayName: String(raw.fromDisplayName || ''),
+            fromAvatarColor: String(raw.fromAvatarColor || '#d4d4d8'),
+            toUid: String(raw.toUid || ''),
+            toUsername: String(raw.toUsername || ''),
+            toDisplayName: String(raw.toDisplayName || ''),
+            toAvatarColor: String(raw.toAvatarColor || '#d4d4d8'),
+            status:
+              (raw.status as FriendRequestItem['status']) || 'pending',
+            createdAtMs:
+              ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0,
+          };
+        })
+        .filter((r) => r.status === 'pending')
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onChange(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/** Subscribe to outgoing pending friend requests sent by uid */
+export function subscribeOutgoingFriendRequests(
+  uid: string,
+  onChange: (requests: FriendRequestItem[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return onSnapshot(
+    query(
+      collection(db, 'friendRequests'),
+      where('fromUid', '==', uid),
+      limit(50)
+    ),
+    (snap) => {
+      const items: FriendRequestItem[] = snap.docs
+        .map((d) => {
+          const raw = d.data();
+          const ts = raw.createdAt as { toMillis?: () => number } | undefined;
+          return {
+            id: d.id,
+            fromUid: String(raw.fromUid || ''),
+            fromUsername: String(raw.fromUsername || ''),
+            fromDisplayName: String(raw.fromDisplayName || ''),
+            fromAvatarColor: String(raw.fromAvatarColor || '#d4d4d8'),
+            toUid: String(raw.toUid || ''),
+            toUsername: String(raw.toUsername || ''),
+            toDisplayName: String(raw.toDisplayName || ''),
+            toAvatarColor: String(raw.toAvatarColor || '#d4d4d8'),
+            status:
+              (raw.status as FriendRequestItem['status']) || 'pending',
+            createdAtMs:
+              ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0,
+          };
+        })
+        .filter((r) => r.status === 'pending')
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onChange(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/** Subscribe to mutual accepted friendships for uid */
+export function subscribeFriendships(
+  uid: string,
+  onChange: (friends: FriendItem[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return onSnapshot(
+    query(
+      collection(db, 'friendships'),
+      where('participants', 'array-contains', uid),
+      limit(50)
+    ),
+    (snap) => {
+      const friends: FriendItem[] = snap.docs.map((d) => {
+        const raw = d.data();
+        const isUserA = raw.userA === uid;
+        const otherUid = String(isUserA ? raw.userB : raw.userA);
+        return {
+          id: otherUid,
+          uid: otherUid,
+          pairId: d.id,
+          username: String(isUserA ? raw.userBUsername : raw.userAUsername),
+          displayName: String(
+            isUserA ? raw.userBDisplayName : raw.userADisplayName
+          ),
+          avatarColor: String(
+            isUserA ? raw.userBAvatarColor : raw.userAAvatarColor
+          ),
+        };
+      });
+      onChange(friends);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/** Subscribe to live public profile & online/offline status for up to 15 friends */
+export function subscribeFriendPresence(
+  friendUids: string[],
+  onUpdate: (profilesByUid: Record<string, PublicUserProfile>) => void
+): () => void {
+  const uniqueUids = Array.from(new Set(friendUids.filter(Boolean))).slice(
+    0,
+    15
+  );
+  if (uniqueUids.length === 0) {
+    onUpdate({});
+    return () => {};
+  }
+
+  const map: Record<string, PublicUserProfile> = {};
+  const unsubs = uniqueUids.map((fUid) =>
+    onSnapshot(
+      doc(db, 'publicProfiles', fUid),
+      (snap) => {
+        if (!snap.exists()) return;
+        const raw = snap.data();
+        const lastSeenRaw = raw.lastSeenAt as
+          | { toMillis?: () => number }
+          | undefined;
+        map[fUid] = {
+          uid: fUid,
+          username: String(raw.username || ''),
+          displayName: String(raw.displayName || ''),
+          avatarColor: String(raw.avatarColor || '#d4d4d8'),
+          shirtColor: String(raw.shirtColor || '#27272a'),
+          isOnline: Boolean(raw.isOnline),
+          lastSeenMs:
+            lastSeenRaw && typeof lastSeenRaw.toMillis === 'function'
+              ? lastSeenRaw.toMillis()
+              : 0,
+        };
+        onUpdate({ ...map });
+      },
+      () => {
+        // Ignore single presence subscription error
+      }
+    )
+  );
+
+  return () => {
+    unsubs.forEach((u) => u());
+  };
+}
+
+/** Subscribe to real-time direct messages inside an accepted friendship conversation */
+export function subscribeDirectMessages(
+  pairId: string,
+  onChange: (messages: DirectMessageItem[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return onSnapshot(
+    query(
+      collection(db, 'conversations', pairId, 'messages'),
+      orderBy('createdAt', 'asc'),
+      limit(100)
+    ),
+    (snap) => {
+      const items: DirectMessageItem[] = snap.docs.map((d) => {
+        const raw = d.data();
+        const ts = raw.createdAt as { toMillis?: () => number } | undefined;
+        const ms =
+          ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now();
+        return {
+          id: d.id,
+          pairId: String(raw.pairId || pairId),
+          senderId: String(raw.senderId || ''),
+          senderUsername: String(raw.senderUsername || ''),
+          senderDisplayName: String(raw.senderDisplayName || ''),
+          text: String(raw.text || ''),
+          createdAtMs: ms,
+          timeLabel: new Date(ms).toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+          }),
+        };
+      });
+      onChange(items);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+/** Send a direct message to an accepted friend */
+export async function sendDirectMessage(
+  pairId: string,
+  sender: { uid: string; username: string; displayName: string },
+  text: string
+): Promise<void> {
+  const cleanText = text.trim().slice(0, 1000);
+  if (!cleanText || !auth.currentUser || auth.currentUser.uid !== sender.uid) {
+    return;
+  }
+
+  const msgId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const path = `conversations/${pairId}/messages/${msgId}`;
+  try {
+    await setDoc(doc(db, 'conversations', pairId, 'messages', msgId), {
+      id: msgId,
+      pairId,
+      senderId: sender.uid,
+      senderUsername: sender.username.slice(0, 64),
+      senderDisplayName: sender.displayName.slice(0, 64),
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+/** Legacy: Save friend slot to users/{uid}/friends/{friendId} */
 export async function saveRemoteFriend(
   uid: string,
   friend: FriendItem
@@ -1111,7 +1938,7 @@ export async function saveRemoteFriend(
   }
 }
 
-/** Delete friend slot from Firestore */
+/** Legacy: Delete friend slot from Firestore */
 export async function deleteRemoteFriend(
   uid: string,
   friendId: string

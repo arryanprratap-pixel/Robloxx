@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { Experience, FriendItem } from '../types/roblox';
+import { Experience, FriendItem, PublicUserProfile } from '../types/roblox';
+import { isPresenceOnline } from '../auth/firebaseAuth';
 import { BlankExperienceCard, PopulatedExperienceCard } from './ExperienceCard';
 import { AvatarThumb, PremiumBadgeIcon } from './RobloxIcons';
 
@@ -9,6 +10,8 @@ interface HomeViewProps {
   isPremium: boolean;
   experiences: Experience[];
   friends: FriendItem[];
+  presenceMap: Record<string, PublicUserProfile>;
+  incomingRequestsCount: number;
   searchQuery: string;
   onSelectExperience: (exp: Experience) => void;
   onOpenCreateModal: () => void;
@@ -23,6 +26,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   isPremium,
   experiences,
   friends,
+  presenceMap,
+  incomingRequestsCount,
   searchQuery,
   onSelectExperience,
   onOpenCreateModal,
@@ -42,7 +47,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )
     : experiences;
 
-  const continueBlankCount = Math.max(0, MIN_SHELF_SLOTS - visibleExperiences.length);
+  const continueBlankCount = Math.max(
+    0,
+    MIN_SHELF_SLOTS - visibleExperiences.length
+  );
   const recommendedExperiences = visibleExperiences.filter((e) => e.isPublic);
   const recommendedBlankCount = Math.max(
     0,
@@ -68,7 +76,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </h1>
           <p className="text-[13px] text-[#8a8d93] mt-0.5 inline-flex items-center gap-1.5">
             <span>
-              Welcome back, <span className="text-[#bdbebf] font-medium">@{username}</span>
+              Welcome back,{' '}
+              <span className="text-[#bdbebf] font-medium">@{username}</span>
             </span>
             {isPremium && <PremiumBadgeIcon className="w-3.5 h-3.5" />}
           </p>
@@ -83,23 +92,26 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </div>
 
-      {/* Friends (0) Row */}
+      {/* Friends Row */}
       <section aria-labelledby="home-friends-heading" className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={onNavigateFriends}
-            className="inline-flex items-center gap-1.5 text-[18px] font-bold text-white hover:text-[#bdbebf] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 text-[18px] font-bold text-white hover:text-[#bdbebf] transition-colors cursor-pointer"
           >
-            <h2 id="home-friends-heading">
-              Friends ({friends.length})
-            </h2>
+            <h2 id="home-friends-heading">Friends ({friends.length})</h2>
+            {incomingRequestsCount > 0 && (
+              <span className="px-2 py-0.5 rounded bg-[#00b06f]/20 text-[#00b06f] text-[11px] font-bold">
+                {incomingRequestsCount} Pending
+              </span>
+            )}
             <ChevronRight className="w-4 h-4 text-[#8a8d93]" />
           </button>
         </div>
 
         <div className="flex items-start gap-4 overflow-x-auto pb-2">
-          {/* Circular "+" Add Friends placeholder card */}
+          {/* Circular "+" Add Friends button */}
           <button
             type="button"
             onClick={onOpenAddFriendModal}
@@ -113,24 +125,41 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </span>
           </button>
 
-          {friends.map((friend) => (
-            <button
-              key={friend.id}
-              type="button"
-              onClick={onNavigateFriends}
-              className="flex flex-col items-center gap-2 w-[84px] shrink-0 cursor-pointer rounded-lg p-1 hover:bg-white/[0.03] transition-colors"
-            >
-              <AvatarThumb
-                skinColor={friend.avatarColor}
-                shirtColor="#232527"
-                size={72}
-                className="border border-white/[0.1]"
-              />
-              <span className="text-[12px] font-medium text-white truncate w-full text-center leading-tight">
-                {friend.displayName}
-              </span>
-            </button>
-          ))}
+          {friends.map((friend) => {
+            const live = friend.uid ? presenceMap[friend.uid] : undefined;
+            const online = live
+              ? isPresenceOnline(live.isOnline, live.lastSeenMs)
+              : Boolean(friend.isOnline);
+            return (
+              <button
+                key={friend.pairId || friend.id}
+                type="button"
+                onClick={onNavigateFriends}
+                className="flex flex-col items-center gap-1.5 w-[84px] shrink-0 cursor-pointer rounded-lg p-1 hover:bg-white/[0.03] transition-colors"
+              >
+                <div className="relative">
+                  <AvatarThumb
+                    skinColor={live?.avatarColor || friend.avatarColor}
+                    shirtColor={live?.shirtColor || friend.shirtColor || '#232527'}
+                    size={72}
+                    className={`border-2 ${
+                      online ? 'border-[#00b06f]' : 'border-white/[0.1]'
+                    }`}
+                  />
+                </div>
+                <span className="text-[12px] font-medium text-white truncate w-full text-center leading-tight">
+                  {live?.displayName || friend.displayName}
+                </span>
+                <span
+                  className={`text-[10px] font-semibold leading-none ${
+                    online ? 'text-[#00b06f]' : 'text-[#8a8d93]'
+                  }`}
+                >
+                  {online ? 'Online' : 'Offline'}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 

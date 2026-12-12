@@ -23,6 +23,7 @@ interface SideNavProps {
   displayName: string;
   isPremium: boolean;
   avatarConfig: AvatarConfig;
+  pendingRequestsCount?: number;
 }
 
 const SIDEBAR_ITEMS: {
@@ -51,6 +52,7 @@ export const SideNav: React.FC<SideNavProps> = ({
   displayName,
   isPremium,
   avatarConfig,
+  pendingRequestsCount = 0,
 }) => {
   const handleSelect = (route: NavRoute) => {
     onNavigate(route);
@@ -74,7 +76,7 @@ export const SideNav: React.FC<SideNavProps> = ({
           skinColor={avatarConfig.skinColor}
           shirtColor={avatarConfig.shirtColor}
           size={28}
-          className="border border-white/15"
+          className="border border-white/15 shrink-0"
         />
         {!isCompact && (
           <div className="min-w-0 flex-1">
@@ -94,10 +96,14 @@ export const SideNav: React.FC<SideNavProps> = ({
       <div className="mx-3 my-2 border-t border-white/[0.08]" />
 
       {/* Primary Sidebar Menu */}
-      <nav className="flex-1 overflow-y-auto px-1.5 space-y-0.5 pb-4" aria-label="Sidebar navigation">
+      <nav
+        className="flex-1 overflow-y-auto px-1.5 space-y-0.5 pb-4"
+        aria-label="Sidebar navigation"
+      >
         {SIDEBAR_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeRoute === item.id;
+          const showBadge = item.id === 'friends' && pendingRequestsCount > 0;
           return (
             <button
               key={item.id}
@@ -108,11 +114,24 @@ export const SideNav: React.FC<SideNavProps> = ({
                 isActive
                   ? 'bg-white/[0.09] text-white font-semibold'
                   : 'text-[#bdbebf] hover:text-white hover:bg-white/[0.05] font-medium'
-              } ${isCompact ? 'justify-center px-0' : ''}`}
+              } ${isCompact ? 'justify-center px-0 relative' : ''}`}
             >
               <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
               {!isCompact && (
-                <span className="truncate whitespace-nowrap">{item.label}</span>
+                <span className="truncate whitespace-nowrap flex-1 text-left">
+                  {item.label}
+                </span>
+              )}
+              {showBadge && (
+                <span
+                  className={`${
+                    isCompact
+                      ? 'absolute top-1 right-1 min-w-[16px] h-4 px-1 text-[10px]'
+                      : 'min-w-[20px] h-5 px-1.5 text-[11px]'
+                  } rounded-full bg-[#00b06f] text-white font-bold inline-flex items-center justify-center font-mono-tabular`}
+                >
+                  {pendingRequestsCount}
+                </span>
               )}
             </button>
           );
@@ -155,19 +174,27 @@ export const SideNav: React.FC<SideNavProps> = ({
         {navContent(collapsed)}
       </aside>
 
-      {/* Mobile Drawer Overlay */}
-      {mobileOpen && (
-        <div className="sm:hidden fixed inset-0 z-40 flex">
-          <div
-            className="fixed inset-0 bg-black/60"
-            onClick={onCloseMobile}
-            aria-hidden="true"
-          />
-          <aside className="relative w-[220px] max-w-[80vw] h-full z-50">
-            {navContent(false)}
-          </aside>
-        </div>
-      )}
+      {/* Smooth Slide-Over Mobile Drawer */}
+      <div
+        aria-hidden={!mobileOpen}
+        className={`sm:hidden fixed inset-0 z-40 flex transition-visibility duration-200 ${
+          mobileOpen ? 'visible pointer-events-auto' : 'invisible pointer-events-none'
+        }`}
+      >
+        <div
+          className={`fixed inset-0 bg-black/65 transition-opacity duration-200 ease-out ${
+            mobileOpen ? 'opacity-100' : 'opacity-0'
+          }`}
+          onClick={onCloseMobile}
+        />
+        <aside
+          className={`relative w-[236px] max-w-[82vw] h-full z-50 transition-transform duration-200 ease-out will-change-transform ${
+            mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {navContent(false)}
+        </aside>
+      </div>
     </>
   );
 };

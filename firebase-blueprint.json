@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated Roblox user profile, Robux economy state, unlocked avatar items, and 3D avatar configuration.",
+      "description": "Authenticated Robloxx user profile, Robux economy state, unlocked avatar items, and 3D avatar configuration.",
       "type": "object",
       "properties": {
         "uid": {
@@ -15,7 +15,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 64,
-          "description": "Roblox handle without leading @."
+          "description": "Robloxx handle without leading @."
         },
         "displayName": {
           "type": "string",
@@ -34,11 +34,11 @@
         },
         "isPremium": {
           "type": "boolean",
-          "description": "Whether Roblox Premium 1000 is active."
+          "description": "Whether Robloxx Premium 1000 is active."
         },
         "unlockedAvatarItems": {
           "type": "array",
-          "description": "List of unlocked premium avatar accessory/animation keys (max 25)."
+          "description": "List of unlocked avatar shop item keys (max 100)."
         },
         "redeemedPromoCodes": {
           "type": "array",
@@ -46,7 +46,7 @@
         },
         "avatarConfig": {
           "type": "object",
-          "description": "3D dummy avatar configuration (rig, colors, scales, accessory, animation)."
+          "description": "3D dummy avatar configuration (rig, skin/shirt/pants colors, showFace, accessory, animation, scales)."
         },
         "birthday": {
           "type": "object",
@@ -95,9 +95,60 @@
         "updatedAt"
       ]
     },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public profile used for friend discovery cards and live online/offline presence.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "avatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "shirtColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "displayName",
+        "avatarColor",
+        "shirtColor",
+        "isOnline",
+        "lastSeenAt",
+        "updatedAt"
+      ]
+    },
     "Experience": {
       "title": "Experience",
-      "description": "Custom experience slot created by the user in the Create dashboard.",
+      "description": "Published or private game experience created in Robloxx.",
       "type": "object",
       "properties": {
         "id": {
@@ -132,9 +183,12 @@
           "type": "string",
           "maxLength": 32
         },
+        "maxPlayers": {
+          "type": "number"
+        },
         "thumbnailUrl": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 80000
         },
         "accentColor": {
           "type": "string",
@@ -143,6 +197,10 @@
         "externalUrl": {
           "type": "string",
           "maxLength": 500
+        },
+        "sceneData": {
+          "type": "string",
+          "maxLength": 200000
         },
         "isPublic": {
           "type": "boolean"
@@ -194,6 +252,7 @@
         "creator",
         "genre",
         "category",
+        "maxPlayers",
         "isPublic",
         "likes",
         "dislikes",
@@ -205,9 +264,30 @@
         "updatedAt"
       ]
     },
+    "ExperienceVote": {
+      "title": "ExperienceVote",
+      "description": "Per-user vote (up or down) for a published experience.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "vote": {
+          "type": "string",
+          "enum": ["up", "down"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "vote", "updatedAt"]
+    },
     "Friend": {
       "title": "Friend",
-      "description": "Custom friend slot added to the user's Friends list.",
+      "description": "Legacy user-scoped friend slot.",
       "type": "object",
       "properties": {
         "id": {
@@ -245,6 +325,199 @@
         "username",
         "displayName",
         "avatarColor",
+        "createdAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Real-time friend request sent from one registered user to another.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "fromDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "fromAvatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "toUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "toDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "toAvatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "fromUsername",
+        "fromDisplayName",
+        "fromAvatarColor",
+        "toUid",
+        "toUsername",
+        "toDisplayName",
+        "toAvatarColor",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Accepted mutual friendship connecting two users for presence tracking and direct messages.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": {
+          "type": "array",
+          "description": "Bounded 2-UID tuple [minUid, maxUid]."
+        },
+        "userA": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userB": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userAUsername": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userADisplayName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userAAvatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "userBUsername": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userBDisplayName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "userBAvatarColor": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "participants",
+        "userA",
+        "userB",
+        "userAUsername",
+        "userADisplayName",
+        "userAAvatarColor",
+        "userBUsername",
+        "userBDisplayName",
+        "userBAvatarColor",
+        "createdAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Real-time direct message sent inside an accepted friendship conversation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pairId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "senderDisplayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "pairId",
+        "senderId",
+        "senderUsername",
+        "senderDisplayName",
+        "text",
         "createdAt"
       ]
     },
@@ -361,21 +634,45 @@
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user account document holding profile, Robux balance, Premium flag, unlocked items, promo codes, and avatar config."
     },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII public profile holding username, displayName, avatar colors, and online presence."
+    },
     "/usernames/{usernameKey}": {
       "schema": { "$ref": "#/entities/UsernameClaim" },
-      "description": "Uniqueness registry enforcing unique usernames across all accounts."
+      "description": "Uniqueness registry enforcing unique usernames across all accounts and supporting case-insensitive username lookup."
     },
     "/displayNames/{nameKey}": {
       "schema": { "$ref": "#/entities/DisplayNameClaim" },
       "description": "Uniqueness registry enforcing unique display names across all accounts."
     },
+    "/experiences/{experienceId}": {
+      "schema": { "$ref": "#/entities/Experience" },
+      "description": "Published and private experiences accessible for Discover, Continue, and 3D Play."
+    },
+    "/experiences/{experienceId}/votes/{uid}": {
+      "schema": { "$ref": "#/entities/ExperienceVote" },
+      "description": "Per-user vote records on experiences."
+    },
     "/users/{uid}/experiences/{experienceId}": {
       "schema": { "$ref": "#/entities/Experience" },
-      "description": "User-created experience slots scoped to the owning user."
+      "description": "Legacy user-created experience slots scoped to the owning user."
     },
     "/users/{uid}/friends/{friendId}": {
       "schema": { "$ref": "#/entities/Friend" },
-      "description": "User-added friend slots scoped to the owning user."
+      "description": "Legacy user-added friend slots scoped to the owning user."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Real-time incoming and outgoing friend requests."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Accepted mutual friendships between two users."
+    },
+    "/conversations/{pairId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Direct messages between accepted friends gated by /friendships/{pairId}."
     },
     "/transactions/{txId}": {
       "schema": { "$ref": "#/entities/RobuxTransaction" },

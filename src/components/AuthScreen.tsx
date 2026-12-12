@@ -272,7 +272,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-[#111214] text-white overflow-y-auto flex flex-col">
+    <div className="relative min-h-[100dvh] w-full bg-[#111214] text-white overflow-y-auto flex flex-col pb-safe">
       {/* Angled Dark Placeholder Thumbnail Collage Background */}
       <div
         aria-hidden="true"
@@ -327,7 +327,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       )}
 
       {/* Top Header */}
-      <header className="relative z-10 h-14 px-5 sm:px-8 flex items-center justify-between shrink-0">
+      <header className="relative z-10 h-14 pt-safe px-5 sm:px-8 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5 select-none">
           <RobloxLogoMark className="w-8 h-8 text-white" />
           <span className="text-[18px] font-extrabold tracking-tight text-white">
@@ -819,13 +819,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       {/* Account Recovery Modal (Google Account / Phone Number / Email Reset) */}
       {recoveryOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/75"
           role="dialog"
           aria-modal="true"
           onClick={() => setRecoveryOpen(false)}
         >
           <div
-            className="w-full max-w-[420px] bg-[#191b1d] border border-white/[0.12] rounded-xl p-5 shadow-2xl space-y-4"
+            className="w-full max-w-[420px] bg-[#191b1d] border border-white/[0.12] rounded-t-2xl sm:rounded-xl p-5 pb-safe shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">

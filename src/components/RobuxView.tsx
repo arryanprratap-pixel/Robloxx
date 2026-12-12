@@ -294,51 +294,82 @@ export const RobuxView: React.FC<RobuxViewProps> = ({
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-white/[0.08] text-[12px] font-semibold text-[#8a8d93]">
-                    <th className="py-3 px-5">Date</th>
-                    <th className="py-3 px-4">Package / Item</th>
-                    <th className="py-3 px-4 text-right">Amount</th>
-                    <th className="py-3 px-4">Payment Method</th>
-                    <th className="py-3 px-5 text-right">Transaction ID</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/[0.06] text-[13px]">
-                  {transactions.map((tx) => (
-                    <tr
-                      key={tx.id}
-                      className="hover:bg-white/[0.03] transition-colors"
-                    >
-                      <td className="py-3 px-5 text-[#8a8d93] font-mono-tabular whitespace-nowrap">
-                        {tx.date}
-                      </td>
-                      <td className="py-3 px-4 font-semibold text-white">
+            <>
+              <div className="sm:hidden divide-y divide-white/[0.08]">
+                {transactions.map((tx) => (
+                  <div key={`m-${tx.id}`} className="p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-bold text-white truncate">
                         {tx.packageTitle}
-                      </td>
-                      <td
-                        className={`py-3 px-4 text-right font-mono-tabular font-semibold whitespace-nowrap ${
-                          tx.robuxAmount >= 0
-                            ? 'text-[#00b06f]'
-                            : 'text-amber-300'
-                        }`}
-                      >
-                        {tx.robuxAmount >= 0
-                          ? `+${tx.robuxAmount.toLocaleString()} R$`
-                          : `${tx.robuxAmount.toLocaleString()} R$`}
-                      </td>
-                      <td className="py-3 px-4 text-[#bdbebf] whitespace-nowrap">
-                        {tx.paymentMethod}
-                      </td>
-                      <td className="py-3 px-5 text-right font-mono-tabular text-[12px] text-[#8a8d93] whitespace-nowrap">
-                        {tx.txCode}
-                      </td>
+                      </p>
+                      <p className="text-[11px] text-[#8a8d93] mt-0.5 truncate">
+                        {tx.date} · {tx.paymentMethod}
+                      </p>
+                      <p className="text-[10px] font-mono-tabular text-[#6e7178] mt-0.5">
+                        #{tx.txCode}
+                      </p>
+                    </div>
+                    <span
+                      className={`text-[13px] font-bold font-mono-tabular shrink-0 ${
+                        tx.robuxAmount >= 0
+                          ? 'text-[#00b06f]'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      {tx.robuxAmount >= 0
+                        ? `+${tx.robuxAmount.toLocaleString()} R$`
+                        : `${tx.robuxAmount.toLocaleString()} R$`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-white/[0.08] text-[12px] font-semibold text-[#8a8d93]">
+                      <th className="py-3 px-5">Date</th>
+                      <th className="py-3 px-4">Package / Item</th>
+                      <th className="py-3 px-4 text-right">Amount</th>
+                      <th className="py-3 px-4">Payment Method</th>
+                      <th className="py-3 px-5 text-right">Transaction ID</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.06] text-[13px]">
+                    {transactions.map((tx) => (
+                      <tr
+                        key={tx.id}
+                        className="hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-3 px-5 text-[#8a8d93] font-mono-tabular whitespace-nowrap">
+                          {tx.date}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-white">
+                          {tx.packageTitle}
+                        </td>
+                        <td
+                          className={`py-3 px-4 text-right font-mono-tabular font-semibold whitespace-nowrap ${
+                            tx.robuxAmount >= 0
+                              ? 'text-[#00b06f]'
+                              : 'text-amber-300'
+                          }`}
+                        >
+                          {tx.robuxAmount >= 0
+                            ? `+${tx.robuxAmount.toLocaleString()} R$`
+                            : `${tx.robuxAmount.toLocaleString()} R$`}
+                        </td>
+                        <td className="py-3 px-4 text-[#bdbebf] whitespace-nowrap">
+                          {tx.paymentMethod}
+                        </td>
+                        <td className="py-3 px-5 text-right font-mono-tabular text-[12px] text-[#8a8d93] whitespace-nowrap">
+                          {tx.txCode}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}

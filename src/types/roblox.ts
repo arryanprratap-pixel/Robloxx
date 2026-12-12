@@ -21,24 +21,61 @@ export type DiscoverCategory =
 
 export type ExperienceGenre =
   | 'All'
+  | 'Obby'
+  | 'Tycoon'
+  | 'Simulator'
+  | 'Roleplay'
+  | 'Action'
   | 'Adventure'
   | 'Building'
-  | 'Obby'
-  | 'Roleplay'
   | 'Simulation'
   | 'Social'
   | 'Strategy';
 
+export type StudioPartType =
+  | 'Block'
+  | 'Sphere'
+  | 'Wedge'
+  | 'Ramp'
+  | 'Cylinder'
+  | 'SpawnLocation'
+  | 'KillBrick'
+  | 'Checkpoint'
+  | 'Coin';
+
+export type StudioMaterialType =
+  | 'Plastic'
+  | 'Neon'
+  | 'Grass'
+  | 'Wood'
+  | 'Metal';
+
+export interface StudioPart {
+  id: string;
+  name: string;
+  type: StudioPartType;
+  position: [number, number, number];
+  scale: [number, number, number];
+  rotation: [number, number, number];
+  color: string;
+  material: StudioMaterialType;
+  anchored: boolean;
+  canCollide: boolean;
+}
+
 export interface Experience {
   id: string;
+  ownerId?: string;
   title: string;
   description: string;
   creator: string;
   genre: ExperienceGenre;
   category: DiscoverCategory;
+  maxPlayers: number;
   thumbnailUrl: string;
   accentColor: string;
   externalUrl: string;
+  sceneData?: string;
   isPublic: boolean;
   likes: number;
   dislikes: number;
@@ -52,7 +89,14 @@ export interface Experience {
 }
 
 export type AvatarRigType = 'R6' | 'R15';
-export type AvatarAccessoryId = 'none' | 'cap' | 'shades' | 'headphones' | 'backpack';
+export type AvatarAccessoryId =
+  | 'none'
+  | 'cap'
+  | 'shades'
+  | 'headphones'
+  | 'backpack'
+  | 'crown'
+  | 'tophat';
 export type AvatarAnimId = 'idle' | 'wave' | 'run' | 'jump';
 export type AvatarEditorTab =
   | 'Characters'
@@ -74,11 +118,69 @@ export interface AvatarConfig {
   headScale: number;
 }
 
+export type AvatarCatalogCategory =
+  | 'All'
+  | 'Accessories'
+  | 'Clothing'
+  | 'Body'
+  | 'Animations';
+
+export interface AvatarCatalogItem {
+  key: string;
+  name: string;
+  description: string;
+  category: Exclude<AvatarCatalogCategory, 'All'>;
+  kind: 'accessory' | 'shirt' | 'pants' | 'skin' | 'animation';
+  value: string;
+  price: number;
+  swatchColor?: string;
+}
+
 export interface FriendItem {
   id: string;
+  uid?: string;
+  pairId?: string;
   username: string;
   displayName: string;
   avatarColor: string;
+  shirtColor?: string;
+  isOnline?: boolean;
+  lastSeenMs?: number;
+}
+
+export interface PublicUserProfile {
+  uid: string;
+  username: string;
+  displayName: string;
+  avatarColor: string;
+  shirtColor: string;
+  isOnline: boolean;
+  lastSeenMs: number;
+}
+
+export interface FriendRequestItem {
+  id: string;
+  fromUid: string;
+  fromUsername: string;
+  fromDisplayName: string;
+  fromAvatarColor: string;
+  toUid: string;
+  toUsername: string;
+  toDisplayName: string;
+  toAvatarColor: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAtMs: number;
+}
+
+export interface DirectMessageItem {
+  id: string;
+  pairId: string;
+  senderId: string;
+  senderUsername: string;
+  senderDisplayName: string;
+  text: string;
+  createdAtMs: number;
+  timeLabel: string;
 }
 
 export interface RobloxSettings {

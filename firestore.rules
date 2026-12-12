@@ -54,7 +54,7 @@ service cloud.firestore {
         isValidString(cfg.shirtColor, 1, 32) &&
         isValidString(cfg.pantsColor, 1, 32) &&
         cfg.showFace is bool &&
-        cfg.accessory in ['none', 'cap', 'shades', 'headphones', 'backpack'] &&
+        cfg.accessory in ['none', 'cap', 'shades', 'headphones', 'backpack', 'crown', 'tophat'] &&
         cfg.animation in ['idle', 'wave', 'run', 'walk', 'jump'] &&
         cfg.heightScale is number && cfg.heightScale >= 0.5 && cfg.heightScale <= 2.0 &&
         cfg.widthScale is number && cfg.widthScale >= 0.5 && cfg.widthScale <= 2.0 &&
@@ -81,7 +81,7 @@ service cloud.firestore {
         (!('email' in data) || data.email == null || isValidString(data.email, 0, 256)) &&
         data.robuxBalance is number && data.robuxBalance >= 0 && data.robuxBalance <= 100000000 &&
         data.isPremium is bool &&
-        isValidStringList(data.unlockedAvatarItems, 25) &&
+        isValidStringList(data.unlockedAvatarItems, 100) &&
         isValidStringList(data.redeemedPromoCodes, 25) &&
         (!('avatarConfig' in data) || isValidAvatarConfig(data.avatarConfig)) &&
         (!('birthday' in data) || (
@@ -99,6 +99,26 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidPublicProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'username', 'displayName', 'avatarColor', 'shirtColor',
+          'isOnline', 'lastSeenAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'displayName', 'avatarColor', 'shirtColor',
+          'isOnline', 'lastSeenAt', 'updatedAt'
+        ]) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        isValidString(data.username, 1, 64) &&
+        isValidString(data.displayName, 1, 64) &&
+        isValidString(data.avatarColor, 1, 32) &&
+        isValidString(data.shirtColor, 1, 32) &&
+        data.isOnline is bool &&
+        data.lastSeenAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidExperience(data, uid, expId) {
       return data.keys().hasAll([
           'id', 'ownerId', 'title', 'description', 'creator',
@@ -108,8 +128,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'ownerId', 'title', 'description', 'creator',
-          'genre', 'category', 'thumbnailUrl', 'accentColor', 'externalUrl',
-          'isPublic', 'likes', 'dislikes', 'favorites', 'visits',
+          'genre', 'category', 'maxPlayers', 'thumbnailUrl', 'accentColor', 'externalUrl',
+          'sceneData', 'isPublic', 'likes', 'dislikes', 'favorites', 'visits',
           'activePlayers', 'isFavorited', 'userVote',
           'createdAtLabel', 'updatedAtLabel', 'createdAt', 'updatedAt'
         ]) &&
@@ -122,9 +142,11 @@ service cloud.firestore {
         isValidString(data.creator, 1, 64) &&
         isValidString(data.genre, 1, 32) &&
         isValidString(data.category, 1, 32) &&
-        (!('thumbnailUrl' in data) || isValidString(data.thumbnailUrl, 0, 500)) &&
+        (!('maxPlayers' in data) || (data.maxPlayers is number && data.maxPlayers >= 1 && data.maxPlayers <= 100)) &&
+        (!('thumbnailUrl' in data) || isValidString(data.thumbnailUrl, 0, 80000)) &&
         (!('accentColor' in data) || isValidString(data.accentColor, 0, 32)) &&
         (!('externalUrl' in data) || isValidString(data.externalUrl, 0, 500)) &&
+        (!('sceneData' in data) || isValidString(data.sceneData, 0, 200000)) &&
         data.isPublic is bool &&
         data.likes is number && data.likes >= 0 &&
         data.dislikes is number && data.dislikes >= 0 &&
@@ -136,6 +158,56 @@ service cloud.firestore {
         (!('createdAtLabel' in data) || isValidString(data.createdAtLabel, 0, 32)) &&
         (!('updatedAtLabel' in data) || isValidString(data.updatedAtLabel, 0, 32)) &&
         data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGlobalExperience(data, expId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'description', 'creator',
+          'genre', 'category', 'maxPlayers', 'isPublic', 'likes', 'dislikes',
+          'favorites', 'visits', 'activePlayers', 'isFavorited',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'description', 'creator',
+          'genre', 'category', 'maxPlayers', 'thumbnailUrl', 'accentColor', 'externalUrl',
+          'sceneData', 'isPublic', 'likes', 'dislikes', 'favorites', 'visits',
+          'activePlayers', 'isFavorited', 'userVote',
+          'createdAtLabel', 'updatedAtLabel', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == expId &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidString(data.title, 1, 120) &&
+        isValidString(data.description, 0, 1000) &&
+        isValidString(data.creator, 1, 64) &&
+        isValidString(data.genre, 1, 32) &&
+        isValidString(data.category, 1, 32) &&
+        data.maxPlayers is number && data.maxPlayers >= 1 && data.maxPlayers <= 100 &&
+        (!('thumbnailUrl' in data) || isValidString(data.thumbnailUrl, 0, 80000)) &&
+        (!('accentColor' in data) || isValidString(data.accentColor, 0, 32)) &&
+        (!('externalUrl' in data) || isValidString(data.externalUrl, 0, 500)) &&
+        (!('sceneData' in data) || isValidString(data.sceneData, 0, 200000)) &&
+        data.isPublic is bool &&
+        data.likes is number && data.likes >= 0 &&
+        data.dislikes is number && data.dislikes >= 0 &&
+        data.favorites is number && data.favorites >= 0 &&
+        data.visits is number && data.visits >= 0 &&
+        data.activePlayers is number && data.activePlayers >= 0 &&
+        data.isFavorited is bool &&
+        (!('userVote' in data) || data.userVote == null || data.userVote in ['up', 'down']) &&
+        (!('createdAtLabel' in data) || isValidString(data.createdAtLabel, 0, 32)) &&
+        (!('updatedAtLabel' in data) || isValidString(data.updatedAtLabel, 0, 32)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExperienceVote(data, uid) {
+      return data.keys().hasAll(['uid', 'vote', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'vote', 'updatedAt']) &&
+        data.uid == uid &&
+        isValidId(data.uid) &&
+        data.vote in ['up', 'down'] &&
         data.updatedAt is timestamp;
     }
 
@@ -153,6 +225,89 @@ service cloud.firestore {
         isValidString(data.username, 1, 64) &&
         isValidString(data.displayName, 1, 64) &&
         isValidString(data.avatarColor, 1, 32) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFriendRequest(data, reqId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'fromUsername', 'fromDisplayName', 'fromAvatarColor',
+          'toUid', 'toUsername', 'toDisplayName', 'toAvatarColor',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fromUid', 'fromUsername', 'fromDisplayName', 'fromAvatarColor',
+          'toUid', 'toUsername', 'toDisplayName', 'toAvatarColor',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == reqId &&
+        isValidId(data.id) &&
+        isValidId(data.fromUid) &&
+        isValidId(data.toUid) &&
+        data.fromUid != data.toUid &&
+        isValidString(data.fromUsername, 1, 64) &&
+        isValidString(data.fromDisplayName, 1, 64) &&
+        isValidString(data.fromAvatarColor, 1, 32) &&
+        isValidString(data.toUsername, 1, 64) &&
+        isValidString(data.toDisplayName, 1, 64) &&
+        isValidString(data.toAvatarColor, 1, 32) &&
+        data.status in ['pending', 'accepted', 'declined'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data, pairId) {
+      return data.keys().hasAll([
+          'id', 'participants', 'userA', 'userB',
+          'userAUsername', 'userADisplayName', 'userAAvatarColor',
+          'userBUsername', 'userBDisplayName', 'userBAvatarColor',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'participants', 'userA', 'userB',
+          'userAUsername', 'userADisplayName', 'userAAvatarColor',
+          'userBUsername', 'userBDisplayName', 'userBAvatarColor',
+          'createdAt'
+        ]) &&
+        data.id == pairId &&
+        isValidId(data.id) &&
+        data.participants is list &&
+        data.participants.size() == 2 &&
+        data.participants[0] is string &&
+        data.participants[1] is string &&
+        data.participants[0] != data.participants[1] &&
+        isValidId(data.userA) &&
+        isValidId(data.userB) &&
+        data.userA == data.participants[0] &&
+        data.userB == data.participants[1] &&
+        isValidString(data.userAUsername, 1, 64) &&
+        isValidString(data.userADisplayName, 1, 64) &&
+        isValidString(data.userAAvatarColor, 1, 32) &&
+        isValidString(data.userBUsername, 1, 64) &&
+        isValidString(data.userBDisplayName, 1, 64) &&
+        isValidString(data.userBAvatarColor, 1, 32) &&
+        data.createdAt is timestamp;
+    }
+
+    function isFriendshipParticipant(pairId) {
+      return exists(/databases/$(database)/documents/friendships/$(pairId)) &&
+        request.auth.uid in get(/databases/$(database)/documents/friendships/$(pairId)).data.participants;
+    }
+
+    function isValidDirectMessage(data, pairId, msgId) {
+      return data.keys().hasAll([
+          'id', 'pairId', 'senderId', 'senderUsername', 'senderDisplayName', 'text', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'pairId', 'senderId', 'senderUsername', 'senderDisplayName', 'text', 'createdAt'
+        ]) &&
+        data.id == msgId &&
+        data.pairId == pairId &&
+        isValidId(data.id) &&
+        isValidId(data.pairId) &&
+        isValidId(data.senderId) &&
+        isValidString(data.senderUsername, 1, 64) &&
+        isValidString(data.senderDisplayName, 1, 64) &&
+        isValidString(data.text, 1, 1000) &&
         data.createdAt is timestamp;
     }
 
@@ -224,6 +379,187 @@ service cloud.firestore {
         existing().uid == request.auth.uid;
     }
 
+    // Non-PII public profile and live online/offline presence
+    match /publicProfiles/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidPublicProfile(incoming(), uid) &&
+        incoming().lastSeenAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidPublicProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().lastSeenAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'displayName', 'avatarColor', 'shirtColor', 'isOnline', 'lastSeenAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Global Experiences collection
+    match /experiences/{experienceId} {
+      allow get: if isValidId(experienceId) &&
+        isSignedIn() &&
+        (existing().isPublic == true || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (resource.data.isPublic == true || resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(experienceId) &&
+        isSignedIn() &&
+        isValidGlobalExperience(incoming(), experienceId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isValidId(experienceId) &&
+        isSignedIn() &&
+        isValidGlobalExperience(incoming(), experienceId) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().ownerId == request.auth.uid && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['isFavorited', 'favorites', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'description', 'genre', 'category', 'maxPlayers',
+                'thumbnailUrl', 'accentColor', 'externalUrl', 'sceneData',
+                'isPublic', 'updatedAtLabel', 'updatedAt'
+              ])
+            )
+          ) ||
+          (
+            (existing().isPublic == true || existing().ownerId == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['likes', 'dislikes', 'updatedAt']) &&
+            incoming().likes >= existing().likes - 1 &&
+            incoming().likes <= existing().likes + 1 &&
+            incoming().dislikes >= existing().dislikes - 1 &&
+            incoming().dislikes <= existing().dislikes + 1
+          ) ||
+          (
+            (existing().isPublic == true || existing().ownerId == request.auth.uid) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['activePlayers', 'visits', 'updatedAt']) &&
+            incoming().activePlayers >= existing().activePlayers - 1 &&
+            incoming().activePlayers <= existing().activePlayers + 1 &&
+            incoming().visits >= existing().visits &&
+            incoming().visits <= existing().visits + 1
+          )
+        );
+      allow delete: if isValidId(experienceId) &&
+        isSignedIn() &&
+        existing().ownerId == request.auth.uid;
+
+      // Subcollection: Per-user vote records
+      match /votes/{uid} {
+        allow get: if isValidId(experienceId) && isValidId(uid) && isOwner(uid);
+        allow list: if false;
+        allow create: if isValidId(experienceId) &&
+          isValidId(uid) &&
+          isOwner(uid) &&
+          isValidExperienceVote(incoming(), uid) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/experiences/$(experienceId));
+        allow update: if isValidId(experienceId) &&
+          isValidId(uid) &&
+          isOwner(uid) &&
+          isValidExperienceVote(incoming(), uid) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['vote', 'updatedAt']);
+        allow delete: if isValidId(experienceId) && isValidId(uid) && isOwner(uid);
+      }
+    }
+
+    // Real-time Friend Requests
+    match /friendRequests/{requestId} {
+      allow get: if isValidId(requestId) &&
+        isSignedIn() &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isValidId(requestId) &&
+        isSignedIn() &&
+        isValidFriendRequest(incoming(), requestId) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        exists(/databases/$(database)/documents/publicProfiles/$(incoming().toUid));
+      allow update: if isValidId(requestId) &&
+        isSignedIn() &&
+        isValidFriendRequest(incoming(), requestId) &&
+        existing().status == 'pending' &&
+        incoming().id == existing().id &&
+        incoming().fromUid == existing().fromUid &&
+        incoming().toUid == existing().toUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            existing().toUid == request.auth.uid &&
+            incoming().status in ['accepted', 'declined'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          (
+            existing().fromUid == request.auth.uid &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fromUsername', 'fromDisplayName', 'fromAvatarColor', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(requestId) &&
+        isSignedIn() &&
+        (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Accepted Mutual Friendships
+    match /friendships/{pairId} {
+      allow get: if isValidId(pairId) &&
+        isSignedIn() &&
+        request.auth.uid in existing().participants;
+      allow list: if isSignedIn() &&
+        request.auth.uid in resource.data.participants;
+      allow create: if isValidId(pairId) &&
+        isSignedIn() &&
+        isValidFriendship(incoming(), pairId) &&
+        request.auth.uid in incoming().participants &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/publicProfiles/$(incoming().userA)) &&
+        exists(/databases/$(database)/documents/publicProfiles/$(incoming().userB));
+      allow update: if false;
+      allow delete: if isValidId(pairId) &&
+        isSignedIn() &&
+        request.auth.uid in existing().participants;
+    }
+
+    // Master-gated Direct Message Conversations
+    match /conversations/{pairId}/messages/{messageId} {
+      allow get: if isValidId(pairId) &&
+        isValidId(messageId) &&
+        isSignedIn() &&
+        isFriendshipParticipant(pairId);
+      allow list: if isValidId(pairId) &&
+        isSignedIn() &&
+        resource.data.pairId == pairId &&
+        isFriendshipParticipant(pairId);
+      allow create: if isValidId(pairId) &&
+        isValidId(messageId) &&
+        isSignedIn() &&
+        isValidDirectMessage(incoming(), pairId, messageId) &&
+        incoming().senderId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isFriendshipParticipant(pairId);
+      allow update: if false;
+      allow delete: if false;
+    }
+
     // Users collection (owner-only PII protection)
     match /users/{uid} {
       allow get: if isValidId(uid) && isOwner(uid);
@@ -261,10 +597,10 @@ service cloud.firestore {
         );
       allow delete: if false;
 
-      // Subcollection: Experiences owned by user
+      // Legacy subcollection: Experiences owned by user
       match /experiences/{experienceId} {
         allow get: if isValidId(uid) && isValidId(experienceId) && isOwner(uid);
-        allow list: if isValidId(uid) && isOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(uid) &&
           isValidId(experienceId) &&
           isOwner(uid) &&
@@ -288,10 +624,10 @@ service cloud.firestore {
         allow delete: if isValidId(uid) && isValidId(experienceId) && isOwner(uid);
       }
 
-      // Subcollection: Friends owned by user
+      // Legacy subcollection: Friends owned by user
       match /friends/{friendId} {
         allow get: if isValidId(uid) && isValidId(friendId) && isOwner(uid);
-        allow list: if isValidId(uid) && isOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.ownerId == request.auth.uid;
         allow create: if isValidId(uid) &&
           isValidId(friendId) &&
           isOwner(uid) &&

@@ -10,6 +10,7 @@ interface TopNavBarProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   robuxBalance: number;
+  pendingRequestsCount?: number;
   onOpenSettings: () => void;
   onLogout: () => void;
 }
@@ -28,6 +29,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   searchQuery,
   onSearchChange,
   robuxBalance,
+  pendingRequestsCount = 0,
   onOpenSettings,
   onLogout,
 }) => {
@@ -55,9 +57,9 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   }, [notifOpen, settingsOpen]);
 
   return (
-    <header className="h-12 bg-[#191b1d] border-b border-white/[0.08] px-3 sm:px-4 flex items-center justify-between gap-4 shrink-0 z-30">
+    <header className="h-12 bg-[#191b1d] border-b border-white/[0.08] px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 shrink-0 z-30">
       {/* Left Zone: Menu toggle, Tilted Roblox Logo, and Horizontal Tabs */}
-      <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-5 min-w-0">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -107,7 +109,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
       </div>
 
       {/* Center Zone: Rounded Dark Search Bar */}
-      <div className="flex-1 max-w-[420px] min-w-[120px]">
+      <div className="flex-1 max-w-[420px] min-w-[72px] sm:min-w-[120px]">
         <div className="relative flex items-center">
           <Search
             className="w-4 h-4 text-[#8a8d93] absolute left-3 pointer-events-none"
@@ -144,8 +146,9 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('robux')}
-          aria-label={`Robux balance ${robuxBalance}`}
-          className="h-8 px-2.5 rounded-md flex items-center gap-1.5 text-white hover:bg-white/[0.06] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white"
+          title="Robux Store"
+          aria-label={`Robux balance ${robuxBalance}. Open Robux Store`}
+          className="h-8 px-2.5 rounded-md flex items-center gap-1.5 text-white hover:bg-white/[0.08] transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white"
         >
           <GoldenRobuxIcon className="w-[18px] h-[18px]" />
           <span className="text-[13px] font-semibold font-mono-tabular whitespace-nowrap">
@@ -159,17 +162,22 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
             onClick={() => setNotifOpen((prev) => !prev)}
             aria-label="Notifications"
             aria-expanded={notifOpen}
-            className={`w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white ${
+            className={`relative w-8 h-8 rounded-md flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline-2 focus-visible:outline-white ${
               notifOpen
                 ? 'bg-white/[0.1] text-white'
                 : 'text-[#bdbebf] hover:text-white hover:bg-white/[0.06]'
             }`}
           >
             <Bell className="w-[18px] h-[18px]" strokeWidth={1.8} />
+            {pendingRequestsCount > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#00b06f] text-white text-[10px] font-bold flex items-center justify-center font-mono-tabular">
+                {pendingRequestsCount}
+              </span>
+            )}
           </button>
 
           {notifOpen && (
-            <div className="absolute right-0 mt-2 w-72 bg-[#191b1d] border border-white/[0.12] rounded-lg shadow-2xl overflow-hidden z-50">
+            <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-24px)] bg-[#191b1d] border border-white/[0.12] rounded-lg shadow-2xl overflow-hidden z-50">
               <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
                 <span className="text-[13px] font-bold text-white">Notifications</span>
                 <button
@@ -180,15 +188,37 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
                   Close
                 </button>
               </div>
-              <div className="px-4 py-8 text-center">
-                <Bell className="w-7 h-7 text-[#52555a] mx-auto mb-2" strokeWidth={1.5} />
-                <p className="text-[13px] font-medium text-[#bdbebf]">
-                  No new notifications
-                </p>
-                <p className="text-[12px] text-[#8a8d93] mt-1">
-                  Updates from your experiences and friends will appear here.
-                </p>
-              </div>
+              {pendingRequestsCount > 0 ? (
+                <div className="p-4 space-y-3">
+                  <p className="text-[13px] font-semibold text-white">
+                    {pendingRequestsCount} Incoming Friend{' '}
+                    {pendingRequestsCount === 1 ? 'Request' : 'Requests'}
+                  </p>
+                  <p className="text-[12px] text-[#8a8d93]">
+                    Review pending friend requests to connect and chat in real time.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotifOpen(false);
+                      onNavigate('friends');
+                    }}
+                    className="w-full h-8 rounded-lg bg-[#00b06f] hover:bg-[#029d63] text-[12px] font-bold text-white cursor-pointer"
+                  >
+                    Open Friends Requests
+                  </button>
+                </div>
+              ) : (
+                <div className="px-4 py-8 text-center">
+                  <Bell className="w-7 h-7 text-[#52555a] mx-auto mb-2" strokeWidth={1.5} />
+                  <p className="text-[13px] font-medium text-[#bdbebf]">
+                    No new notifications
+                  </p>
+                  <p className="text-[12px] text-[#8a8d93] mt-1">
+                    Updates from your experiences and friends will appear here.
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>
